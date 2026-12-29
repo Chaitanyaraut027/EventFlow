@@ -1,0 +1,14 @@
+{
+  "name": "eventflow-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EventFlow backend microservices monorepo",
+  "scripts": {
+    "test:event-service": "pnpm --filter @eventflow/event-service test",
+    "dev:event-service": "pnpm --filter @eventflow/event-service dev"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

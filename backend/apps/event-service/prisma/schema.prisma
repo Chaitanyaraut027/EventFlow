@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum IdempotencyStatus {
+  PROCESSING
+  COMPLETED
+}
+
+model Venue {
+  id          String   @id @default(uuid()) @db.Uuid
+  organizerId String   @db.Uuid
+  name        String   @db.VarChar(255)
+  address     String   @db.VarChar(500)
+  city        String   @db.VarChar(100)
+  state       String   @db.VarChar(100)
+  country     String   @db.VarChar(100)
+  capacity    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  seats  Seat[]
+  events Event[]
+
+  @@index([city])
+  @@index([organizerId])
+}
+
+model Seat {
+  id         String   @id @default(uuid()) @db.Uuid
+  venueId    String   @db.Uuid
+  seatNumber String   @db.VarChar(50)
+  rowLabel   String?  @db.VarChar(50)
+  section    String?  @db.VarChar(100)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, seatNumber])
+  @@index([venueId, isActive])
+}
+
+model Event {
+  id            String      @id @default(uuid()) @db.Uuid
+  organizerId   String      @db.Uuid
+  venueId       String      @db.Uuid
+  title         String      @db.VarChar(255)
+  description   String?     @db.Text
+  eventType     String      @db.VarChar(100)
+  startDateTime DateTime
+  endDateTime   DateTime
+  status        EventStatus @default(DRAFT)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  venue            Venue            @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  ticketCategories TicketCategory[]
+  images           EventImage[]
+
+  @@index([organizerId])
+  @@index([venueId])
+  @@index([status])
+  @@index([startDateTime])
+  @@index([status, startDateTime])
+}
+
+model TicketCategory {
+  id            String   @id @default(uuid()) @db.Uuid
+  eventId       String   @db.Uuid
+  name          String   @db.VarChar(100)
+  description   String?  @db.Text
+  price         Decimal  @db.Decimal(10, 2)
+  totalQuantity Int
+  isArchived    Boolean  @default(false)
+  saleStartDate DateTime
+  saleEndDate   DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, name])
+  @@index([eventId])
+}
+
+model EventImage {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String   @db.Uuid
+  imageUrl     String   @db.VarChar(2048)
+  imageType    String   @db.VarChar(50)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, displayOrder])
+}
+
+model IdempotencyRecord {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizerId    String            @db.Uuid
+  operation      String            @db.VarChar(100)
+  idempotencyKey String            @db.VarChar(255)
+  requestHash    String            @db.VarChar(64)
+  status         IdempotencyStatus @default(PROCESSING)
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime          @default(now())
+  expiresAt      DateTime
+
+  @@unique([organizerId, operation, idempotencyKey])
+  @@index([expiresAt])
+}
+
+model EventBookingStats {
+  eventId               String   @id @db.Uuid
+  confirmedBookingCount Int      @default(0)
+  cancelledBookingCount Int      @default(0)
+  expiredBookingCount   Int      @default(0)
+  updatedAt             DateTime @updatedAt
+}
+
+model ProcessedKafkaEvent {
+  eventId     String   @id @db.Uuid
+  eventType   String   @db.VarChar(100)
+  processedAt DateTime @default(now())
+}

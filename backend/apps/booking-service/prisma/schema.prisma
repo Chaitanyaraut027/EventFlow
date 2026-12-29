@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  HELD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}
+
+enum BookingSeatStatus {
+  HELD
+  CONFIRMED
+  RELEASED
+}
+
+enum IdempotencyStatus {
+  PROCESSING
+  COMPLETED
+}
+
+model Booking {
+  id         String        @id @default(uuid()) @db.Uuid
+  customerId String        @db.Uuid
+  eventId    String        @db.Uuid
+  status     BookingStatus @default(HELD)
+  expiresAt  DateTime
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  seats BookingSeat[]
+
+  @@index([customerId])
+  @@index([eventId])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([customerId, createdAt])
+}
+
+model BookingSeat {
+  id        String            @id @default(uuid()) @db.Uuid
+  bookingId String            @db.Uuid
+  eventId   String            @db.Uuid
+  seatId    String            @db.Uuid
+  status    BookingSeatStatus @default(HELD)
+  expiresAt DateTime?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([eventId, seatId])
+}
+
+model IdempotencyRecord {
+  id             String            @id @default(uuid()) @db.Uuid
+  customerId     String            @db.Uuid
+  operation      String            @db.VarChar(100)
+  idempotencyKey String            @db.VarChar(255)
+  requestHash    String            @db.VarChar(64)
+  status         IdempotencyStatus @default(PROCESSING)
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime          @default(now())
+  expiresAt      DateTime
+
+  @@unique([customerId, operation, idempotencyKey])
+  @@index([expiresAt])
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  aggregateType String    @db.VarChar(100)
+  aggregateId   String    @db.Uuid
+  eventType     String    @db.VarChar(100)
+  payload       Json
+  createdAt     DateTime  @default(now())
+  publishedAt   DateTime?
+  attempts      Int       @default(0)
+  lastError     String?   @db.Text
+
+  @@index([publishedAt])
+  @@index([createdAt])
+  @@index([aggregateId])
+}
